@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { authApi, type Account, type User } from "../api/auth";
+import { trackEvent } from "../analytics/pendo";
 import { clearSession, readSession, saveSession } from "./session";
 
 interface AuthState {
@@ -42,14 +43,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const signedIn = await authApi.signIn(email, password);
     saveSession(signedIn);
     setSession(signedIn);
+    // Track event: the Tripwise API accepted the credentials and the session was saved.
+    trackEvent("Signed in", {
+      user_role: signedIn.user.role,
+      account_plan: signedIn.account.plan,
+    });
   }, []);
 
   const signOut = useCallback(async () => {
+    let apiSignedOut = false;
     try {
       await authApi.signOut();
+      apiSignedOut = true;
     } finally {
       clearSession();
       setSession(null);
+      // Track event: the session ended and was cleared from the browser. Sent before the
+      // Pendo session is cleared, so it's attributed to the visitor who signed out.
+      trackEvent("Signed out", { api_signed_out: apiSignedOut });
       // Start a new anonymous Pendo visitor, so the next user isn't tracked as this one.
       pendo.clearSession();
     }

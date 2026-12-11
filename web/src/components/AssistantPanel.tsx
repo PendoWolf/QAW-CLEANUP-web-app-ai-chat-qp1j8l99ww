@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { sendAssistantMessage, type ChatMessage } from "../api/assistant";
+import { trackEvent } from "../analytics/pendo";
 
 const SUGGESTED_PROMPTS = [
   "Suggest a 3-day itinerary for my next trip",
@@ -35,6 +36,14 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
     try {
       const reply = await sendAssistantMessage(conversationId, conversation);
       setMessages((current) => [...current, reply.message]);
+      // Track event: the assistant answered a prompt, so the AI chat worked end to end.
+      trackEvent("Assistant reply received", {
+        conversation_id: conversationId,
+        prompt_number: conversation.filter((m) => m.role === "user").length,
+        prompt_length: prompt.length,
+        reply_length: reply.message.content.length,
+        suggested_prompt: SUGGESTED_PROMPTS.includes(prompt),
+      });
     } catch (e) {
       setError((e as Error).message);
     } finally {
